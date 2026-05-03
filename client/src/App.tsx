@@ -3,13 +3,9 @@ import type {
   Environment,
   HistoryItem,
   ProxyResponse,
-  RequestConfig
+  RequestConfig,
 } from "@/types";
-import {
-  resolveAuth,
-  resolveRows,
-  resolveTemplate
-} from "@/lib/environment";
+import { resolveAuth, resolveRows, resolveTemplate } from "@/lib/environment";
 import { uid } from "@/lib/utils";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { RequestBuilder } from "@/components/RequestBuilder";
@@ -32,16 +28,16 @@ function createEmptyRequest(): RequestConfig {
         id: uid(),
         key: "Accept",
         value: "application/json",
-        enabled: true
-      }
+        enabled: true,
+      },
     ],
     bodyType: "json",
     body: "",
     auth: {
-      type: "none"
+      type: "none",
     },
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
   };
 }
 
@@ -54,54 +50,55 @@ function createDefaultEnvironment(): Environment {
         id: uid(),
         key: "baseUrl",
         value: "https://jsonplaceholder.typicode.com",
-        enabled: true
-      }
-    ]
+        enabled: true,
+      },
+    ],
   };
 }
 
 export default function App() {
   const [savedRequests, setSavedRequests] = useLocalStorage<RequestConfig[]>(
     "mini-postman.saved-requests",
-    []
+    [],
   );
 
   const [history, setHistory] = useLocalStorage<HistoryItem[]>(
     "mini-postman.history",
-    []
+    [],
   );
 
   const [environments, setEnvironments] = useLocalStorage<Environment[]>(
     "mini-postman.environments",
-    [createDefaultEnvironment()]
+    [createDefaultEnvironment()],
   );
 
   const [selectedEnvironmentId, setSelectedEnvironmentId] =
     useLocalStorage<string>(
       "mini-postman.selected-environment-id",
-      environments[0]?.id ?? ""
+      environments[0]?.id ?? "",
     );
 
   const [request, setRequest] = useLocalStorage<RequestConfig>(
     "mini-postman.current-request",
-    createEmptyRequest()
+    createEmptyRequest(),
   );
 
   const [response, setResponse] = useLocalStorage<ProxyResponse | null>(
     "mini-postman.last-response",
-    null
+    null,
   );
 
   const [error, setError] = useLocalStorage<string | null>(
     "mini-postman.last-error",
-    null
+    null,
   );
 
   const [loading, setLoading] = useState(false);
 
   const selectedEnvironment =
-    environments.find((environment) => environment.id === selectedEnvironmentId) ??
-    environments[0];
+    environments.find(
+      (environment) => environment.id === selectedEnvironmentId,
+    ) ?? environments[0];
 
   function newRequest() {
     setRequest(createEmptyRequest());
@@ -115,7 +112,7 @@ export default function App() {
     const normalizedRequest: RequestConfig = {
       ...request,
       name: request.name.trim() || `${request.method} ${request.url}`,
-      updatedAt: now
+      updatedAt: now,
     };
 
     setRequest(normalizedRequest);
@@ -125,7 +122,7 @@ export default function App() {
 
       if (exists) {
         return previous.map((item) =>
-          item.id === normalizedRequest.id ? normalizedRequest : item
+          item.id === normalizedRequest.id ? normalizedRequest : item,
         );
       }
 
@@ -147,12 +144,34 @@ export default function App() {
     const loadedRequest: RequestConfig = {
       ...item,
       id: uid(),
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
     };
 
     setRequest(loadedRequest);
     setResponse(null);
     setError(null);
+  }
+
+  async function checkProxyHealth() {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 3000);
+
+    try {
+      const healthResponse = await fetch("/health", {
+        signal: controller.signal,
+      });
+
+      window.clearTimeout(timeout);
+
+      if (!healthResponse.ok) {
+        throw new Error("Proxy health check failed.");
+      }
+
+      return true;
+    } catch {
+      window.clearTimeout(timeout);
+      return false;
+    }
   }
 
   async function sendRequest() {
@@ -178,7 +197,7 @@ export default function App() {
     } catch {
       setLoading(false);
       setError(
-        "Invalid URL. Use an absolute URL, for example {{baseUrl}}/posts or https://api.example.com/users."
+        "Invalid URL. Use an absolute URL, for example {{baseUrl}}/posts or https://api.example.com/users.",
       );
       return;
     }
@@ -193,11 +212,21 @@ export default function App() {
       }
     }
 
+    const proxyIsHealthy = await checkProxyHealth();
+
+    if (!proxyIsHealthy) {
+      setLoading(false);
+      setError(
+        "The local proxy server is not reachable. Make sure the backend is running with npm run dev and that http://localhost:4000/health works.",
+      );
+      return;
+    }
+
     try {
       const proxyResponse = await fetch("/api/proxy", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({
           method: request.method,
@@ -206,15 +235,25 @@ export default function App() {
           headers: resolveRows(request.headers, selectedEnvironment),
           body: request.method === "GET" ? "" : resolvedBody,
           bodyType: request.bodyType,
-          auth: resolveAuth(request.auth, selectedEnvironment)
-        })
+          auth: resolveAuth(request.auth, selectedEnvironment),
+        }),
       });
 
-      const data = (await proxyResponse.json()) as ProxyResponse;
+      let data: ProxyResponse & { error?: string };
 
-      if (!data.ok) {
+      try {
+        data = await proxyResponse.json();
+      } catch {
+        const rawText = await proxyResponse.text();
+
+        throw new Error(
+          rawText ||
+            "The proxy returned a non-JSON response. Check the server terminal for errors.",
+        );
+      }
+
+      if (!proxyResponse.ok || !data.ok) {
         setError(data.error ?? "Proxy request failed.");
-        setLoading(false);
         return;
       }
 
@@ -228,15 +267,17 @@ export default function App() {
         name: request.name.trim() || `${request.method} ${request.url}`,
         sentAt: now,
         responseStatus: data.status,
-        durationMs: data.durationMs
+        durationMs: data.durationMs,
       };
 
-      setHistory((previous) => [historyItem, ...previous].slice(0, HISTORY_LIMIT));
+      setHistory((previous) =>
+        [historyItem, ...previous].slice(0, HISTORY_LIMIT),
+      );
     } catch (requestError) {
       setError(
         requestError instanceof Error
           ? requestError.message
-          : "Unknown request error."
+          : "Unknown request error.",
       );
     } finally {
       setLoading(false);

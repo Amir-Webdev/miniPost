@@ -96,7 +96,7 @@ export function ResponseViewer({ response, error }: ResponseViewerProps) {
               <pre className="max-h-[520px] overflow-auto rounded-lg bg-black p-4 font-mono text-sm leading-relaxed text-zinc-100">
                 {formattedBody}
               </pre>
-            )
+            ),
           },
           {
             value: "headers",
@@ -113,7 +113,9 @@ export function ResponseViewer({ response, error }: ResponseViewerProps) {
                   <tbody>
                     {Object.entries(response.headers).map(([key, value]) => (
                       <tr key={key} className="border-t border-zinc-800">
-                        <td className="px-3 py-2 font-mono text-zinc-300">{key}</td>
+                        <td className="px-3 py-2 font-mono text-zinc-300">
+                          {key}
+                        </td>
                         <td className="px-3 py-2 font-mono text-zinc-400">
                           {value}
                         </td>
@@ -122,8 +124,8 @@ export function ResponseViewer({ response, error }: ResponseViewerProps) {
                   </tbody>
                 </table>
               </div>
-            )
-          }
+            ),
+          },
         ]}
       />
     </Card>
